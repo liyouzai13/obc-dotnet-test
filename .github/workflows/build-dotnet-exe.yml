@@ -1,0 +1,37 @@
+
+name: Build Dotnet Exe
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish
+        shell: bash
+        run: |
+          set -e
+          PROJ=$(ls *.csproj 2>/dev/null | grep -vi test | head -1)
+          if [ -z "$PROJ" ]; then
+            PROJ=$(find . -maxdepth 3 -name '*.csproj' | grep -vi -e test -e sample | head -1)
+          fi
+          if [ -z "$PROJ" ]; then echo 'no csproj found'; exit 1; fi
+          echo "project: $PROJ"
+          dotnet publish "$PROJ" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out
+          ls -lh out
+      - name: Pick exe
+        shell: bash
+        run: |
+          set -e
+          EXE=$(ls -S out/*.exe 2>/dev/null | head -1)
+          if [ -z "$EXE" ]; then echo 'no exe produced'; exit 1; fi
+          cp "$EXE" app.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-bin
+          path: app.exe
+          retention-days: 7
